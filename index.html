@@ -2193,7 +2193,12 @@ function parseXmlReport(xmlText){
       const isRoad = !trk || trk.toUpperCase()==='RD';
       const mcom = (mv.querySelector('MCOM')?.textContent || '').trim();
       const isTravelOnly = /^RUN TO (CLEAR|TEST)\b/i.test(mcom);
-      if(!isRoad && !isTravelOnly && prevMp!==null){
+      // Movement code 4 is a RUN (run to test, track change, run to xing...): its miles go in the report's
+      // RUN column, not TEST, so it is never a tested segment. Test legs (5), and the markers that close a
+      // test leg part-way or at its end (7, 8), still count.
+      const mcode = (mv.querySelector('MCODE')?.textContent || '').trim();
+      const isTest = mcode !== '4';
+      if(!isRoad && isTest && !isTravelOnly && prevMp!==null){
         const delta = mp - prevMp;
         if(Math.abs(delta) > 0.005){
           const trcom = (mv.querySelector('TRCOM')?.textContent || '').trim();
@@ -2206,8 +2211,7 @@ function parseXmlReport(xmlText){
           const name = track==='Siding' ? xmlSidingName(text) : '';
           const lo = Math.min(prevMp, mp), hi = Math.max(prevMp, mp);
           rawRows.push({
-            // "TRACK CHANGE" rows are just the move between a crossover's two sides: the DCS doesn't count them, so they start unticked.
-            inc: !/track\s*change/i.test(text), sub, track, dir: delta>0?'U':'D',
+            inc:true, sub, track, dir: delta>0?'U':'D',
             end: fmt(mp), test: fmt(Math.abs(delta)),
             lo: fmt(lo), hi: fmt(hi),
             trk, name: name || text || '(no remark)', remark: time,
