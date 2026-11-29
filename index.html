@@ -2023,23 +2023,35 @@ async function readReport(){
 // Crossover rows from a report are logged as Xover mileage, but the Xovers checklist is what
 // drives "done" for a crossover. Returns the checklist indexes whose crossover falls inside
 // the tested range [lo,hi] (a small tolerance either side, matched on the item's midpoint).
-function xoverItemsInRange(sub, lo, hi){
+function xoverItemsInRange(sub, lo, hi, name){
   const labels = (master[sub] && master[sub].checklist && master[sub].checklist.Xovers) || [];
-  const tol = 0.05, out = [];
+  // 1) Best: the report names the crossover by its code (e.g. "XQ43 / DUCKS XO1").
+  const code = String(name||'').toUpperCase().match(/\bX[A-Z]\d+\b/);
+  if(code){
+    const hit = [];
+    labels.forEach((label,i)=>{ if(new RegExp('\\b'+code[0]+'\\b','i').test(label)) hit.push(i); });
+    if(hit.length) return hit;
+  }
+  // 2) Otherwise the single crossover whose midpoint is closest to the tested range.
+  const tol = 0.05, mid0 = (lo+hi)/2;
+  let best = -1, bestD = Infinity;
   labels.forEach((label,i)=>{
     const rg = parseTrailingRange(label); if(!rg) return;
     const mid = (rg[0]+rg[1])/2;
-    if(mid >= lo-tol && mid <= hi+tol) out.push(i);
+    const d = Math.abs(mid - mid0);
+    const inside = mid >= lo-tol && mid <= hi+tol;
+    if(inside && d < bestD){ best = i; bestD = d; }
   });
-  return out;
+  return best>=0 ? [best] : [];
 }
 async function importLog(){
   const sel = imp.rows.filter(r=>r.inc && r.sub && r.track && isFinite(r.lo) && remaining[r.sub]);
   if(!sel.length){ toast('Nothing to log'); return; }
   const touched = new Set();
+  const xHandled = new Set();
   for(const r of sel){
     if(r.track==='Xover'){
-      const idxs = xoverItemsInRange(r.sub, r.lo, r.hi);
+      const idxs = xoverItemsInRange(r.sub, r.lo, r.hi, r.name);
       if(idxs.length){
         const rem = remaining[r.sub];
         if(!rem.checklistDone) rem.checklistDone = {};
@@ -2051,14 +2063,18 @@ async function importLog(){
           // Miles go on the first matched crossover only, so one report row is never counted twice.
           const xm = first ? rowMiles : 0; first = false;
           const label = master[r.sub].checklist.Xovers[i];
+          const key = r.sub+'|'+i+'|'+day;
           const prior = history.entries.find(e=>e.sub===r.sub && e.kind==='Xovers' && e.idx===i && new Date(e.ts).toDateString()===day);
           if(prior){
-            // Already ticked (e.g. by an earlier import): just attach the miles once.
-            if(!isFinite(prior.xmiles)){ prior.xmiles = xm; await saveHistory(); }
+            // Already logged for that day: set its miles on the first row of this import, add if more rows follow.
+            prior.xmiles = xHandled.has(key) ? (prior.xmiles||0) + xm : xm;
+            xHandled.add(key);
             rem.checklistDone.Xovers[i] = true;
+            await saveHistory();
             continue;
           }
           rem.checklistDone.Xovers[i] = true;
+          xHandled.add(key);
           await pushHistory({sub:r.sub, kind:'Xovers', idx:i, name:(alwaysXoverName(r.sub,label) || xoverBaseName(label)), type:'import', ts:r.ts||null, xmiles:xm});
         }
         touched.add(r.sub);
@@ -2190,7 +2206,8 @@ function parseXmlReport(xmlText){
           const name = track==='Siding' ? xmlSidingName(text) : '';
           const lo = Math.min(prevMp, mp), hi = Math.max(prevMp, mp);
           rawRows.push({
-            inc:true, sub, track, dir: delta>0?'U':'D',
+            // "TRACK CHANGE" rows are just the move between a crossover's two sides: the DCS doesn't count them, so they start unticked.
+            inc: !/track\s*change/i.test(text), sub, track, dir: delta>0?'U':'D',
             end: fmt(mp), test: fmt(Math.abs(delta)),
             lo: fmt(lo), hi: fmt(hi),
             trk, name: name || text || '(no remark)', remark: time,
