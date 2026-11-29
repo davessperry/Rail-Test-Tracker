@@ -2193,13 +2193,17 @@ function parseXmlReport(xmlText){
       const isRoad = !trk || trk.toUpperCase()==='RD';
       const mcom = (mv.querySelector('MCOM')?.textContent || '').trim();
       const isTravelOnly = /^RUN TO (CLEAR|TEST)\b/i.test(mcom);
-      // Movement code 4 is a RUN (run to test, track change, run to xing...): its miles go in the report's
-      // RUN column, not TEST, so it is never a tested segment. Test legs (5), and the markers that close a
-      // test leg part-way or at its end (7, 8), still count.
+      // The report's movement code says what a row is: 5 = a TEST leg (its EMILES is the tested miles, and
+      // DIRECTION says which way it ran from the end milepost); 4 = run, 3 = delay, 0 = BTS, 7/8/9 = markers.
+      // Only code-5 rows are tested segments. Files with no code at all fall back to the old milepost-gap rule.
       const mcode = (mv.querySelector('MCODE')?.textContent || '').trim();
-      const isTest = mcode !== '4';
-      if(!isRoad && isTest && !isTravelOnly && prevMp!==null){
-        const delta = mp - prevMp;
+      const emiles = parseFloat((mv.querySelector('EMILES')?.textContent || '').trim());
+      const dirRaw = (mv.querySelector('DIRECTION')?.textContent || '').trim().toUpperCase();
+      const codeFive = mcode==='5' && isFinite(emiles) && emiles>0 && (dirRaw==='U'||dirRaw==='D');
+      const legacy = mcode==='' || mcode==='5';
+      if(!isRoad && !isTravelOnly && (codeFive || (legacy && prevMp!==null))){
+        const fromMp = codeFive ? (dirRaw==='U' ? mp-emiles : mp+emiles) : prevMp;
+        const delta = mp - fromMp;
         if(Math.abs(delta) > 0.005){
           const trcom = (mv.querySelector('TRCOM')?.textContent || '').trim();
           const time = (mv.querySelector('TIME')?.textContent || '').trim();
@@ -2209,7 +2213,7 @@ function parseXmlReport(xmlText){
           let track = xmlTrackFromMsfx(msfx, trcom) || mapXmlTrack(text);
           if(track) lastTrack = track; else track = lastTrack;
           const name = track==='Siding' ? xmlSidingName(text) : '';
-          const lo = Math.min(prevMp, mp), hi = Math.max(prevMp, mp);
+          const lo = Math.min(fromMp, mp), hi = Math.max(fromMp, mp);
           rawRows.push({
             inc:true, sub, track, dir: delta>0?'U':'D',
             end: fmt(mp), test: fmt(Math.abs(delta)),
