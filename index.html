@@ -2182,7 +2182,7 @@ function parseXmlReport(xmlText){
   locations.forEach(loc=>{
     const subdivRaw = (loc.querySelector('SUBDIV')?.textContent || '').trim();
     const sub = findSubByName(subdivRaw);
-    let prevMp = null, lastTrack = '';
+    let prevMp = null, lastTrack = '', lastBtsMin = null;
     loc.querySelectorAll('Movements > Movement').forEach(mv=>{
       const trk = (mv.querySelector('TRACKID')?.textContent || '').trim();
       const mpWhole = parseFloat((mv.querySelector('MILEPOST')?.textContent || '').trim());
@@ -2201,8 +2201,16 @@ function parseXmlReport(xmlText){
       const dirRaw = (mv.querySelector('DIRECTION')?.textContent || '').trim().toUpperCase();
       const codeFive = mcode==='5' && isFinite(emiles) && emiles>0 && (dirRaw==='U'||dirRaw==='D');
       const legacy = mcode==='' || mcode==='5';
-      const chrg = parseFloat((mv.querySelector('CHRGTIME')?.textContent || '').trim());
-      const mins = mcode==='5' ? (isFinite(chrg) ? chrg : 0) : null;
+      // Test minutes, the way the DCS shows them: time from the last BTS (back-to-test) row to this test row.
+      // (The XML's CHRGTIME field often agrees but is sometimes off or 0 when the DCS screen shows minutes.)
+      const hm = String(mv.querySelector('TIME')?.textContent || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+      const tMin = hm ? parseInt(hm[1],10)*60 + parseInt(hm[2],10) : null;
+      let mins = null;
+      if(mcode==='5'){
+        if(tMin!==null && lastBtsMin!==null){ mins = tMin - lastBtsMin; if(mins<0) mins += 1440; }
+        else { const chrg = parseFloat((mv.querySelector('CHRGTIME')?.textContent || '').trim()); mins = isFinite(chrg) ? chrg : 0; }
+      }
+      if(mcode==='0' && tMin!==null) lastBtsMin = tMin;
       if(!isRoad && !isTravelOnly && (codeFive || (legacy && prevMp!==null))){
         const fromMp = codeFive ? (dirRaw==='U' ? mp-emiles : mp+emiles) : prevMp;
         const delta = mp - fromMp;
