@@ -2201,6 +2201,8 @@ function parseXmlReport(xmlText){
       const dirRaw = (mv.querySelector('DIRECTION')?.textContent || '').trim().toUpperCase();
       const codeFive = mcode==='5' && isFinite(emiles) && emiles>0 && (dirRaw==='U'||dirRaw==='D');
       const legacy = mcode==='' || mcode==='5';
+      const chrg = parseFloat((mv.querySelector('CHRGTIME')?.textContent || '').trim());
+      const mins = mcode==='5' ? (isFinite(chrg) ? chrg : 0) : null;
       if(!isRoad && !isTravelOnly && (codeFive || (legacy && prevMp!==null))){
         const fromMp = codeFive ? (dirRaw==='U' ? mp-emiles : mp+emiles) : prevMp;
         const delta = mp - fromMp;
@@ -2219,6 +2221,7 @@ function parseXmlReport(xmlText){
             end: fmt(mp), test: fmt(Math.abs(delta)),
             lo: fmt(lo), hi: fmt(hi),
             trk, name: name || text || '(no remark)', remark: time,
+            mins, zeroMin: mins===0,
             ts: parseXmlDateTime(date, time)
           });
         }
@@ -2235,6 +2238,8 @@ function parseXmlReport(xmlText){
       last.hi = fmt(Math.max(last.hi, row.hi));
       last.test = fmt(last.test + row.test);
       last.end = row.end; last.dir = row.dir; last.remark = last.remark + ', ' + row.remark;
+      if(row.mins!=null) last.mins = (last.mins||0) + row.mins;
+      last.zeroMin = !!(last.zeroMin || row.zeroMin);
       if(row.ts) last.ts = row.ts;
     } else {
       merged.push({...row});
@@ -2252,6 +2257,8 @@ async function readXmlFile(file){
     imp.rows = rows;
     imp.total = null;
     imp.status = `Parsed ${rows.length} segment${rows.length>1?'s':''} directly from the XML — review below.`;
+    const zr = rows.filter(r=>r.zeroMin).length;
+    if(zr) toast(`⚠️ ${zr} entr${zr>1?'ies have':'y has'} 0 minutes`);
   }catch(e){
     imp.status = 'Could not read XML: ' + ((e && e.message) || e);
   }
@@ -2333,6 +2340,10 @@ function importHtml(){
       const ok = Math.abs(sum-imp.total)<0.02;
       h += `<div class="seg-list">${ok?'✅':'⚠️'} Checked rows total ${fmt(sum)} mi; report total ${fmt(imp.total)} mi${ok?'':' — check for a missed or misread row before logging'}</div>`;
     }
+    const zeroRows = imp.rows.filter(r=>r.zeroMin);
+    if(zeroRows.length){
+      h += `<div class="seg-list" style="color:var(--rust);font-weight:600;margin:8px 0">⚠️ ${zeroRows.length} entr${zeroRows.length>1?'ies have':'y has'} 0 minutes in the report: ${zeroRows.map(r=>escapeHtml((r.sub||'?')+' '+(r.name||'')+' mp'+fmt(r.hi)+'–'+fmt(r.lo))).join('; ')}</div>`;
+    }
     imp.rows.forEach((r,i)=>{
       const rng = isFinite(r.lo) ? `mp${fmt(r.hi)}–${fmt(r.lo)} (${fmt(r.hi-r.lo)} mi)` : `${r.dir||'?'} to mp${isFinite(r.end)?fmt(r.end):'?'}, ${isFinite(r.test)?fmt(r.test):'?'} mi — direction unclear, check manually`;
       h += `<div style="border-top:1px solid var(--border);padding:6px 0">
@@ -2340,7 +2351,7 @@ function importHtml(){
         <div class="row"><div><select onchange="impSubSelect(${i},this.value)"><option value="">Sub?</option>${SUBS.map(s=>`<option ${s===r.sub?'selected':''}>${s}</option>`).join('')}<option value="__new__">+ New subdivision…</option></select></div>
         <div><select onchange="imp.rows[${i}].track=this.value"><option value="">Track?</option>${trackOptionsFor(r.sub).map(t=>`<option ${t===r.track?'selected':''}>${t}</option>`).join('')}</select></div></div>
         ${r._newSubMode ? `<div class="row" style="margin-top:-4px"><div><input id="imp-newsub-${i}" placeholder="New subdivision name"></div><div style="flex:0 0 auto"><button class="secondary" onclick="impCreateSubForRow(${i})">Create &amp; assign</button></div></div>` : ''}
-        <div class="seg-list" style="margin-top:-4px">${escapeHtml((r.trk?r.trk+' · ':'')+r.name+(r.remark?' · '+r.remark:''))}</div>
+        <div class="seg-list" style="margin-top:-4px">${escapeHtml((r.trk?r.trk+' · ':'')+r.name+(r.remark?' · '+r.remark:''))}${r.zeroMin?` <span style="color:var(--rust);font-weight:700">⚠️ 0 min</span>`:(r.mins>0?` · ${r.mins} min`:'')}</div>
       </div>`;
     });
     h += `<button onclick="importLog()">Log checked ranges</button>`;
