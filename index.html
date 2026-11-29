@@ -295,14 +295,17 @@ function fmt(n){ return Math.round(n*100)/100; }
 function todayMilesTested(){
   const todayStr = new Date().toDateString();
   const groups = {};
+  let extra = 0;
   history.entries.forEach(e=>{
     if(new Date(e.ts).toDateString()!==todayStr) return;
+    // Crossovers ticked off from a report keep their tested miles on the entry itself.
+    if(e.kind && isFinite(e.xmiles)){ extra += e.xmiles; return; }
     if(!e.track || !isFinite(e.lo) || !isFinite(e.hi)) return;
     (groups[e.sub+'\u0000'+e.track] = groups[e.sub+'\u0000'+e.track]||[]).push([e.lo, e.hi]);
   });
   let total = 0;
   Object.values(groups).forEach(list=>{ mergeContiguous(list).forEach(([lo,hi])=>{ total += hi-lo; }); });
-  return Math.round(total*100)/100;
+  return Math.round((total+extra)*100)/100;
 }
 function deepCopy(o){ return JSON.parse(JSON.stringify(o)); }
 
@@ -2041,11 +2044,22 @@ async function importLog(){
         const rem = remaining[r.sub];
         if(!rem.checklistDone) rem.checklistDone = {};
         if(!rem.checklistDone.Xovers) rem.checklistDone.Xovers = [];
+        const rowMiles = Math.round((r.hi - r.lo)*100)/100;
+        const day = new Date(r.ts||Date.now()).toDateString();
+        let first = true;
         for(const i of idxs){
-          if(rem.checklistDone.Xovers[i]) continue;
-          rem.checklistDone.Xovers[i] = true;
+          // Miles go on the first matched crossover only, so one report row is never counted twice.
+          const xm = first ? rowMiles : 0; first = false;
           const label = master[r.sub].checklist.Xovers[i];
-          await pushHistory({sub:r.sub, kind:'Xovers', idx:i, name:(alwaysXoverName(r.sub,label) || xoverBaseName(label)), type:'import', ts:r.ts||null});
+          const prior = history.entries.find(e=>e.sub===r.sub && e.kind==='Xovers' && e.idx===i && new Date(e.ts).toDateString()===day);
+          if(prior){
+            // Already ticked (e.g. by an earlier import): just attach the miles once.
+            if(!isFinite(prior.xmiles)){ prior.xmiles = xm; await saveHistory(); }
+            rem.checklistDone.Xovers[i] = true;
+            continue;
+          }
+          rem.checklistDone.Xovers[i] = true;
+          await pushHistory({sub:r.sub, kind:'Xovers', idx:i, name:(alwaysXoverName(r.sub,label) || xoverBaseName(label)), type:'import', ts:r.ts||null, xmiles:xm});
         }
         touched.add(r.sub);
         continue;
