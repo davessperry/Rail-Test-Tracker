@@ -2422,13 +2422,17 @@ function render(){
     const trackKind = {Siding:'Sidings'};
     const isExcluded = kind => !!(r.excluded && r.excluded[kind]);
     const tracks = Object.keys(r.tracks||{}).sort((a,b)=>trackRank(a)-trackRank(b));
-    const totalAll = tracks.reduce((s,t)=> (t==='Xover'||t==='Yard'||isExcluded(trackKind[t]||t)) ? s : s+totalMiles(r.tracks[t]), 0);
+    // Main/North/South (and other real tracks) only: sidings, crossovers and yards are never in this number.
+    const totalAll = tracks.reduce((s,t)=> (t==='Siding'||t==='Xover'||t==='Yard'||isExcluded(trackKind[t]||t)) ? s : s+totalMiles(r.tracks[t]), 0);
+    const hasSid = ((r.checklist&&r.checklist.Sidings)||[]).length > 0 && !isExcluded('Sidings');
+    const hasXo = ((r.checklist&&r.checklist.Xovers)||[]).length > 0 && !isExcluded('Xovers');
+    const plusText = hasSid && hasXo ? 'plus sidings and xovers' : hasSid ? 'plus sidings' : hasXo ? 'plus xovers' : '';
     const isCollapsed = !!ui.collapsed[sub];
     html += `<div class="card">
       <div class="subdiv-head">
         <span class="subdiv-name" onclick="toggleCollapse('${sub}')" style="cursor:pointer">${isCollapsed?'▸':'▾'} ${sub}</span>
         <span style="display:flex;align-items:center;gap:8px">
-          <span class="miles-tag big-miles">${fmt(totalAll)} mi left</span>
+          <span style="display:flex;flex-direction:column;align-items:flex-end;line-height:1.2"><span class="miles-tag big-miles">${fmt(totalAll)} mi left</span>${plusText?`<span style="font-size:11px;color:var(--sub)">${plusText}</span>`:''}</span>
           <button class="secondary" style="padding:4px 8px;font-size:11px" onclick="moveToTop('${sub}')">Move to top</button>
         </span>
       </div>`;
