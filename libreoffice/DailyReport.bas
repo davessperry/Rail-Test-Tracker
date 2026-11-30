@@ -338,9 +338,10 @@ Function WriteBlock(sStart As String, sEnd As String, aRows() As String, nRows A
   End If
   If nHeight < 1 Then nHeight = 1
 
-  ' clear the old data (columns C and D only)
+  ' clear the old data (columns C and D only). Only the rows that get new text are unmerged:
+  ' leftover rows keep whatever merging you gave them (e.g. a merged blank row under the total).
   oRange = oSheet.getCellRangeByPosition(DATA_COL, nStart, DATA_COL + 1, nStart + nHeight - 1)
-  oRange.merge(False)
+  If nRows > 0 Then oSheet.getCellRangeByPosition(DATA_COL, nStart, DATA_COL + 1, nStart + nRows - 1).merge(False)
   oRange.clearContents(1 + 2 + 4 + 16)   ' values, dates, strings, formulas
   oRange.CharWeight = 100                ' normal
   oRange.CharUnderline = 0               ' none
