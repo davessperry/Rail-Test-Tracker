@@ -1386,6 +1386,46 @@ async function toggleSidingDone(sub, idx, checked){
   }
 }
 
+// Take mileage off the remaining list WITHOUT logging it as tested: it never appears in Recently tested,
+// the copied tested list, or today's miles. Works on any range, even a small piece of a segment.
+let clearDraft = {}, pendingClearKey = null, lastClearedRange = null;
+function clearDraftFor(sub){ return clearDraft[sub] || (clearDraft[sub] = {track:'', from:'', to:''}); }
+function setClearDraft(sub, field, val){ clearDraftFor(sub)[field] = val; pendingClearKey = null; }
+function setClearOpen(sub, isOpen){ if(!ui.clearOpen) ui.clearOpen = {}; ui.clearOpen[sub] = isOpen; saveUi(); }
+function clearOverlap(sub, track, a, b){
+  const lo = Math.min(a,b), hi = Math.max(a,b); let t = 0;
+  ((remaining[sub] && remaining[sub].tracks[track]) || []).forEach(([l,h])=>{ t += Math.max(0, Math.min(h,hi) - Math.max(l,lo)); });
+  return Math.round(t*100)/100;
+}
+async function clearMileage(sub){
+  const d = clearDraftFor(sub);
+  const a = parseFloat(d.from), b = parseFloat(d.to);
+  if(!d.track || !isFinite(a) || !isFinite(b) || a===b){ toast('Choose a track and enter two different mileposts'); return; }
+  const miles = clearOverlap(sub, d.track, a, b);
+  if(miles <= 0){ toast('Nothing is left to test in that range'); return; }
+  const key = [sub,d.track,a,b].join('|');
+  if(pendingClearKey !== key){
+    pendingClearKey = key; render();
+    setTimeout(()=>{ if(pendingClearKey===key){ pendingClearKey=null; render(); } }, 5000);
+    return;
+  }
+  pendingClearKey = null;
+  const lo = Math.min(a,b), hi = Math.max(a,b);
+  remaining[sub].tracks[d.track] = subtractInterval(remaining[sub].tracks[d.track]||[], [lo,hi]);
+  lastClearedRange = {sub, track:d.track, lo, hi, miles};
+  clearDraft[sub] = {track:d.track, from:'', to:''};
+  await saveRemaining(sub);
+  toast(`Cleared ${fmt(miles)} mi (not counted as tested)`);
+  render();
+}
+async function undoClearMileage(){
+  if(!lastClearedRange) return;
+  const {sub, track, lo, hi} = lastClearedRange; lastClearedRange = null;
+  remaining[sub].tracks[track] = addIntervalBack(remaining[sub].tracks[track]||[], [lo,hi]);
+  await saveRemaining(sub);
+  toast('Put it back on the remaining list');
+  render();
+}
 async function markSegmentTested(sub, track, lo, hi){
   remaining[sub].tracks[track] = subtractInterval(remaining[sub].tracks[track]||[], [lo,hi]);
   await saveRemaining(sub);
@@ -2502,6 +2542,23 @@ function render(){
         html += `<div class="checklist-item"><input type="checkbox" ${done[i]?'checked':''} onchange="${onchange}"> <span>${name}</span></div>`;
       });
       html += `</details></div>`;
+    }
+    {
+      const cd = clearDraftFor(sub);
+      const clearTracks = tracks.filter(t=>!isExcluded(trackKind[t]||t) && (r.tracks[t]||[]).length);
+      if(!clearTracks.includes(cd.track)) cd.track = clearTracks[0] || '';
+      const a = parseFloat(cd.from), b = parseFloat(cd.to);
+      const ov = (cd.track && isFinite(a) && isFinite(b) && a!==b) ? clearOverlap(sub, cd.track, a, b) : 0;
+      const armed = pendingClearKey && pendingClearKey === [sub,cd.track,a,b].join('|');
+      const open = !!(ui.clearOpen && ui.clearOpen[sub]);
+      html += `<details style="margin-top:10px" ${open?'open':''} ontoggle="setClearOpen('${sub}', this.open)"><summary>Clear mileage without counting it as tested</summary>
+        <div class="seg-list" style="margin-top:6px">Takes the miles off this list without logging them: they won't show in Recently tested or in today's miles. Any range works, even a small piece of a segment.</div>
+        ${clearTracks.length ? `<label>Track</label><select onchange="setClearDraft('${sub}','track',this.value)">${clearTracks.map(t=>`<option ${t===cd.track?'selected':''}>${t}</option>`).join('')}</select>
+        <div class="row"><div><label>From MP</label><input type="number" step="0.01" value="${cd.from}" oninput="setClearDraft('${sub}','from',this.value)"></div>
+        <div><label>To MP</label><input type="number" step="0.01" value="${cd.to}" oninput="setClearDraft('${sub}','to',this.value)"></div></div>
+        <button class="secondary" onclick="clearMileage('${sub}')">${armed ? `Tap again to clear ${fmt(ov)} mi` : (ov>0 ? `Clear ${fmt(ov)} mi…` : 'Clear mileage…')}</button>` : `<div class="seg-list">Nothing left to clear.</div>`}
+        ${lastClearedRange && lastClearedRange.sub===sub ? `<div class="seg-list">Cleared ${fmt(lastClearedRange.miles)} mi of ${lastClearedRange.track} (mp${fmt(lastClearedRange.lo)}–${fmt(lastClearedRange.hi)}), not counted as tested. <a href="#" style="color:var(--rail)" onclick="undoClearMileage();return false">Undo</a></div>` : ''}
+      </details>`;
     }
     html += `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" onclick="resetCycle('${sub}')">Reset cycle</button><button class="secondary" onclick="copySegments('${sub}')">Copy Remaining Miles</button><button class="secondary" onclick="copyTodaySegments('${sub}')">Copy Miles Tested Today</button></div>`;
     }
