@@ -1386,31 +1386,6 @@ async function toggleSidingDone(sub, idx, checked){
   }
 }
 
-// Take a segment off the remaining list WITHOUT logging it as tested: it never appears in Recently
-// tested, the copied tested list, or today's miles. (Two taps to confirm; "Undo" puts it back.)
-let pendingClearSeg = null, lastClearedSeg = null;
-async function clearSegment(sub, track, lo, hi){
-  const key = [sub,track,lo,hi].join('|');
-  if(pendingClearSeg !== key){
-    pendingClearSeg = key; render();
-    setTimeout(()=>{ if(pendingClearSeg===key){ pendingClearSeg=null; render(); } }, 4000);
-    return;
-  }
-  pendingClearSeg = null;
-  remaining[sub].tracks[track] = subtractInterval(remaining[sub].tracks[track]||[], [lo,hi]);
-  lastClearedSeg = {sub, track, lo, hi};
-  await saveRemaining(sub);
-  toast(`Cleared ${sub} ${track} mp${fmt(lo)}-${fmt(hi)} (not counted as tested)`);
-  render();
-}
-async function undoClearSegment(){
-  if(!lastClearedSeg) return;
-  const {sub, track, lo, hi} = lastClearedSeg; lastClearedSeg = null;
-  remaining[sub].tracks[track] = addIntervalBack(remaining[sub].tracks[track]||[], [lo,hi]);
-  await saveRemaining(sub);
-  toast('Put it back on the remaining list');
-  render();
-}
 async function markSegmentTested(sub, track, lo, hi){
   remaining[sub].tracks[track] = subtractInterval(remaining[sub].tracks[track]||[], [lo,hi]);
   await saveRemaining(sub);
@@ -2461,7 +2436,6 @@ function render(){
           <button class="secondary" style="padding:4px 8px;font-size:11px" onclick="moveToTop('${sub}')">Move to top</button>
         </span>
       </div>`;
-    if(lastClearedSeg && lastClearedSeg.sub===sub) html += `<div class="seg-list">Cleared ${lastClearedSeg.track} mp${fmt(lastClearedSeg.lo)}–${fmt(lastClearedSeg.hi)} (not counted as tested). <a href="#" style="color:var(--rail)" onclick="undoClearSegment();return false">Undo</a></div>`;
     if(!isCollapsed){
     const skippableTracks = (master[sub] && master[sub].skippableTracks) || [];
     const skippable = Array.from(new Set([
@@ -2501,8 +2475,7 @@ function render(){
             const names = sidingNamesForRange(sub, lo, hi);
             if(names.length) label += ' — ' + names.join(', ');
           }
-          const clearKey = [sub,t,lo,hi].join('|');
-          html += `<div class="checklist-item"><input type="checkbox" onchange="markSegmentTested('${sub}','${t}',${lo},${hi})"> <span style="flex:1">${label}</span><button class="secondary" style="padding:2px 7px;font-size:11px;white-space:nowrap" title="Take this off the list without counting it as tested" onclick="clearSegment('${sub}','${t}',${lo},${hi})">${pendingClearSeg===clearKey?'Tap again to clear':'Clear'}</button></div>`;
+          html += `<div class="checklist-item"><input type="checkbox" onchange="markSegmentTested('${sub}','${t}',${lo},${hi})"> <span>${label}</span></div>`;
         });
       } else {
         html += `<div class="seg-list">Complete ✅</div>`;
