@@ -2447,7 +2447,7 @@ function render(){
           // milepost) so the high/low columns line up down the list
           const right = e.kind ? escapeHtml(String(historyItemName(e))) : (()=>{
             const first = e.dir==='D' ? e.hi : e.lo, second = e.dir==='D' ? e.lo : e.hi;
-            return `<span class="mp-r">mp<span class="mp-n">${fmt(first)}</span><span class="mp-d">–</span><span class="mp-n">${fmt(second)}</span></span>`;
+            return `<span class="mp-r"><span class="mp-n">${fmt(first)}</span><span class="mp-d">–</span><span class="mp-n">${fmt(second)}</span></span>`;
           })();
           return `<div class="hist-line trk-${trackColorClass(e.kind||e.track)}">
             <span class="hist-l">${escapeHtml(String(left))}</span>
