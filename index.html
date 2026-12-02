@@ -99,6 +99,8 @@ details summary{cursor:pointer;font-size:13px;color:var(--rail);margin-top:4px;}
 .hist-title{font-weight:700;text-decoration:underline;padding:5px 8px}
 .hist-line{display:grid;grid-template-columns:minmax(64px,auto) 1fr auto;gap:8px;align-items:center;padding:4px 8px;border-top:1px solid var(--line);font-size:14px}
 .hist-r{word-break:break-word}
+.mp-r{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mp-n{display:inline-block;min-width:6ch;text-align:right}
 </style>
 </head>
 <body>
@@ -2440,10 +2442,15 @@ function render(){
       return subsInList.map(sub=>{
         const rows = list.filter(e=>e.sub===sub).map(e=>{
           const left = e.kind ? e.kind : e.track;
-          const right = e.kind ? historyItemName(e) : mpLabel(e);
+          // mileage ranges are laid out in two right-aligned number columns (first and second
+          // milepost) so the high/low columns line up down the list
+          const right = e.kind ? escapeHtml(String(historyItemName(e))) : (()=>{
+            const first = e.dir==='D' ? e.hi : e.lo, second = e.dir==='D' ? e.lo : e.hi;
+            return `<span class="mp-r">mp<span class="mp-n">${fmt(first)}</span>–<span class="mp-n">${fmt(second)}</span></span>`;
+          })();
           return `<div class="hist-line trk-${trackColorClass(e.kind||e.track)}">
             <span class="hist-l">${escapeHtml(String(left))}</span>
-            <span class="hist-r">${escapeHtml(String(right))} <span class="miles-tag">(${useDate ? shortDate(e.ts) : timeAgo(e.ts)})</span></span>
+            <span class="hist-r">${right} <span class="miles-tag">(${useDate ? shortDate(e.ts) : timeAgo(e.ts)})</span></span>
             <button class="secondary" style="padding:3px 7px;font-size:11px" onclick="undoEntry('${e.id}')">Undo</button>
           </div>`;
         }).join('');
