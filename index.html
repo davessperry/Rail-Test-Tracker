@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--rail);margin-top:4px;}
 .hist-line{display:grid;grid-template-columns:minmax(64px,auto) 1fr auto;gap:8px;align-items:center;padding:4px 8px;border-top:1px solid var(--line);font-size:14px}
 .hist-r{word-break:break-word}
 .mp-r{font-variant-numeric:tabular-nums;white-space:nowrap}
-.mp-n{display:inline-block;min-width:6ch;text-align:right}
+.mp-n{display:inline-block;min-width:7ch;text-align:left}
 </style>
 </head>
 <body>
@@ -2446,7 +2446,7 @@ function render(){
           // milepost) so the high/low columns line up down the list
           const right = e.kind ? escapeHtml(String(historyItemName(e))) : (()=>{
             const first = e.dir==='D' ? e.hi : e.lo, second = e.dir==='D' ? e.lo : e.hi;
-            return `<span class="mp-r">mp<span class="mp-n">${fmt(first)}</span>–<span class="mp-n">${fmt(second)}</span></span>`;
+            return `<span class="mp-r">mp<span class="mp-n">${fmt(first)}–</span><span class="mp-n">${fmt(second)}</span></span>`;
           })();
           return `<div class="hist-line trk-${trackColorClass(e.kind||e.track)}">
             <span class="hist-l">${escapeHtml(String(left))}</span>
